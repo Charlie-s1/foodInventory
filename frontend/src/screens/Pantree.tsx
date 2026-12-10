@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { getItems, type Item, getItemsByLocation } from "../api/items";
 import { createLocation, updateLocation, getLocations, type Location } from "../api/locations";
 import { VscAdd, VscLoading } from "react-icons/vsc";
+import { EditItem } from "../components/items";
 
 const PantreePage = () => {
   const [items, setItems] = useState<Item[]>([]);
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -182,9 +184,26 @@ const PantreePage = () => {
                   )}
                 </div>
               ) : (
-                items.map((item) => <ItemCard key={item.id} item={item} />)
+                items.map((item) => (
+                  <ItemCard
+                    key={item.id}
+                    item={item}
+                    setSelectedItem={setSelectedItem}
+                    globalLocations={locations}
+                  />
+                ))
               )}
             </div>
+          )}
+          {/* Edit Item form */}
+          {selectedItem && (
+            <EditItem
+              setSelectedItem={setSelectedItem}
+              selectedItem={selectedItem}
+              //todo: add refreshItems function to EditItem component
+              refreshItems={fetchItems}
+              globalLocations={locations}
+            />
           )}
 
           {/* Location Form Modal */}
@@ -294,9 +313,11 @@ const PantreePage = () => {
 // Item Card Component
 interface ItemCardProps {
   item: Item;
+  setSelectedItem: (item: Item | null) => void;
+  globalLocations: Location[];
 }
 
-const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
+const ItemCard = ({ item, setSelectedItem, globalLocations }: ItemCardProps) => {
   const formatDate = (timestamp: number | string) => {
     if (!timestamp) return "";
 
@@ -321,12 +342,12 @@ const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
     const date = new Date(ts);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
     // Include year if different from current year
-    return date.toLocaleDateString(undefined, { 
-      month: "short", 
+    return date.toLocaleDateString(undefined, {
+      month: "short",
       day: "numeric",
-      year: (date.getFullYear() !== today.getFullYear()) ? "numeric" : undefined
+      year: date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
     });
   };
 
@@ -339,6 +360,10 @@ const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
     if (diffDays <= 30) return "bg-blue-100 text-blue-800"; // Within a month
     return "bg-green-100 text-green-800"; // Far away
   };
+  const getLocationName = (locationId: number | undefined): string => {
+    const location = globalLocations.find((loc: Location) => loc.id === locationId);
+    return location ? location.name : "unknown location";
+  };
 
   const badgeColor = item.expires_at
     ? getBadgeColor(
@@ -347,7 +372,10 @@ const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
     : "bg-gray-100 text-gray-500";
 
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-4 pb-6 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+    <div
+      onClick={() => setSelectedItem(item)}
+      className="bg-white border border-gray-200 rounded-lg p-4 pb-6 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
+    >
       <div className="flex gap-2 items-center relative">
         {item.icon && (
           <div>
@@ -368,6 +396,9 @@ const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
 
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
+              <span className="ml-1">In {getLocationName(+item.location_id)}</span>
+            </div>
+            <div>
               <span className="text-gray-500">Quantity:</span>
               <span className="ml-1 font-medium">
                 {item.quantity} {item.unit || "unit"}
@@ -379,6 +410,7 @@ const ItemCard: React.FC<ItemCardProps> = ({ item }) => {
               <span className="ml-1">{item.category || "N/A"}</span>
             </div>
           </div>
+
           <span
             className={`text-xs px-2 py-1 rounded-tl-xl absolute -right-4 -bottom-6 ${badgeColor}`}
           >

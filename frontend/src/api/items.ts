@@ -27,10 +27,6 @@ export interface CreateItemPayload {
   expires_at?: string;
 }
 
-export interface UpdateItemPayload extends Partial<CreateItemPayload> {
-  quantity?: number;
-}
-
 export async function getItems(barcode?: string): Promise<Item[] | []> {
   const res = await fetch(`/api/items/${barcode || ""}`);
   if (res.status === 404) return [];
@@ -52,8 +48,8 @@ export async function createItem(payload: CreateItemPayload): Promise<Item> {
   return res.json();
 }
 
-export async function updateItem(barcode: string, payload: UpdateItemPayload): Promise<Item> {
-  const res = await fetch(`/api/items/${barcode}`, {
+export async function updateItem(id: string, payload: Item): Promise<Item> {
+  const res = await fetch(`/api/items/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -65,8 +61,8 @@ export async function updateItem(barcode: string, payload: UpdateItemPayload): P
   return res.json();
 }
 
-export async function deleteItem(barcode: string): Promise<void> {
-  const res = await fetch(`/api/items/${barcode}`, {
+export async function deleteItem(id: string): Promise<void> {
+  const res = await fetch(`/api/items/${id}`, {
     method: "DELETE",
   });
   if (res.status === 429) throw new Error("Lookup busy");

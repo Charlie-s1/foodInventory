@@ -18,15 +18,18 @@ export interface Item {
   added_by?: number;
 }
 
-const getItem = db.prepare("SELECT * FROM items WHERE barcode = ?");
+const getItem = db.prepare("SELECT * FROM items WHERE id = ?");
+const getLocationInHousehold = db.prepare(
+  "SELECT id FROM locations WHERE id = ? AND household_id = ?",
+);
 
 const insertItem = db.prepare(
   "INSERT INTO items (barcode, name, brand, category, unit, quantity, household_id, location_id, icon, expires_at, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 );
 const updateItem = db.prepare(
-  "UPDATE items SET name = ?, category = ?, quantity = ? WHERE barcode = ?",
+  "UPDATE items SET name = ?, category = ?, unit = ?, quantity = ?, location_id = ? WHERE id = ?",
 );
-const deleteItem = db.prepare("DELETE FROM items WHERE barcode = ?");
+const deleteItem = db.prepare("DELETE FROM items WHERE id = ?");
 
 // Get all items (filtered by household)
 const getAllItems = db.prepare("SELECT * FROM items WHERE household_id = ? ORDER BY added_at DESC");
@@ -122,57 +125,73 @@ export async function itemRoutes(app: FastifyInstance) {
   );
 
   // PUT /items/:barcode - Update an existing item
-  app.put<{ Params: { barcode: string }; Body: Partial<Item> }>(
-    "/items/:barcode",
-    async (req, reply) => {
-      const { barcode } = req.params;
-      const { name, category, unit, quantity } = req.body;
+  app.put<{
+    Params: { id: number };
+    Body: Partial<Omit<Item, "location_id">> & { location_id?: number | string | null };
+  }>("/items/:id", async (req, reply) => {
+    const { id } = req.params;
+    const { name, category, unit, quantity, location_id } = req.body;
 
-      if (!barcode || !/^\d{8,14}$/.test(barcode)) {
-        return reply.code(400).send({ error: "Invalid barcode" });
-      }
+    const existing = getItem.get(+id) as Item | undefined;
+    if (!existing) {
+      return reply.code(404).send({ error: "Item not found" });
+    }
 
-      // Check if item exists
-      const existing = getItem.get(barcode) as Item | undefined;
-      if (!existing) {
-        return reply.code(404).send({ error: "Item not found" });
-      }
-
-      try {
-        updateItem.run(
-          name ?? existing.name,
-          category ?? existing.category,
-          unit ?? existing.unit,
-          quantity ?? 0,
-          barcode,
-        );
-        return reply.code(200).send({
-          message: "Item updated",
-          item: { barcode, name, category, unit, quantity },
-        });
-      } catch (error) {
-        // Handle duplicate entry error
-        if (
-          (error as any).code === "SQLITE_CONSTRAINT_FOREIGNKEY" ||
-          (error as any).code === "SQLITE_CONSTRAINT_UNIQUE"
-        ) {
-          return reply.code(409).send({ error: "Item already exists with this barcode" });
+    let updatedLocationId: number | string | null = existing.location_id;
+    if (location_id !== undefined) {
+      if (location_id === null || location_id === "") {
+        updatedLocationId = null;
+      } else {
+        const parsedLocationId = Number(location_id);
+        if (!Number.isInteger(parsedLocationId) || parsedLocationId < 1) {
+          return reply.code(400).send({ error: "Invalid location ID" });
         }
-        throw error;
+
+        const location = getLocationInHousehold.get(parsedLocationId, existing.household_id);
+        if (!location) {
+          return reply.code(404).send({ error: "Location not found in item's household" });
+        }
+        updatedLocationId = parsedLocationId;
       }
-    },
-  );
-
-  // DELETE /items/:barcode - Delete an item
-  app.delete<{ Params: { barcode: string } }>("/items/:barcode", async (req, reply) => {
-    const { barcode } = req.params;
-
-    if (!barcode || !/^\d{8,14}$/.test(barcode)) {
-      return reply.code(400).send({ error: "Invalid barcode" });
     }
 
     try {
-      deleteItem.run(barcode);
+      updateItem.run(
+        name ?? existing.name,
+        category ?? existing.category,
+        unit ?? existing.unit,
+        quantity ?? existing.quantity,
+        updatedLocationId,
+        id,
+      );
+      return reply.code(200).send({
+        message: "Item updated",
+        item: {
+          id,
+          name: name ?? existing.name,
+          category: category ?? existing.category,
+          unit: unit ?? existing.unit,
+          quantity: quantity ?? existing.quantity,
+          location_id: updatedLocationId,
+        },
+      });
+    } catch (error) {
+      if ((error as any).code === "SQLITE_CONSTRAINT_FOREIGNKEY") {
+        return reply.code(400).send({ error: "Location must belong to item's household" });
+      }
+      if ((error as any).code === "SQLITE_CONSTRAINT_UNIQUE") {
+        return reply.code(409).send({ error: "Item update violates a uniqueness constraint" });
+      }
+      throw error;
+    }
+  });
+
+  // DELETE /items/:barcode - Delete an item
+  app.delete<{ Params: { id: string } }>("/items/:id", async (req, reply) => {
+    const { id } = req.params;
+
+    try {
+      deleteItem.run(id);
       return reply.code(204).send({ message: "Item deleted" });
     } catch (error) {
       if ((error as any).code === "SQLITE_CONSTRAINT_FOREIGNKEY") {
