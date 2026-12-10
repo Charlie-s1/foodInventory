@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getLocations, type Location } from "../api/locations";
+import { type Location } from "../api/locations";
 import { deleteItem, updateItem, type Item } from "../api/items";
 
 const EditItem = ({
