@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { getItems, type Item } from "../api/items";
-import { getLocations, type Location } from "../api/locations";
+import { deleteLocation, getLocations, type Location, updateLocation } from "../api/locations";
 import { getExpirationBadge } from "../components/expirationBadge";
 
 interface LocationNode {
@@ -34,6 +34,12 @@ function HomePage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+  const [locationName, setLocationName] = useState("");
+  const [locationIcon, setLocationIcon] = useState("");
+  const [locationActionError, setLocationActionError] = useState<string | null>(null);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [deletingLocationId, setDeletingLocationId] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -78,6 +84,52 @@ function HomePage() {
   const hasItems = (node: LocationNode): boolean =>
     (itemsByLocation.get(node.location.id)?.length ?? 0) > 0 || node.children.some(hasItems);
 
+  const handleEditLocation = (location: Location) => {
+    setLocationActionError(null);
+    setEditingLocation(location);
+    setLocationName(location.name);
+    setLocationIcon(location.icon ?? "");
+  };
+
+  const handleSaveLocation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingLocation) return;
+
+    setIsSavingLocation(true);
+    setLocationActionError(null);
+    try {
+      await updateLocation(editingLocation.id, {
+        name: locationName.trim(),
+        icon: locationIcon.trim(),
+      });
+      setLocations(await getLocations());
+      setEditingLocation(null);
+    } catch (saveError: unknown) {
+      setLocationActionError(
+        saveError instanceof Error ? saveError.message : "Failed to update location",
+      );
+    } finally {
+      setIsSavingLocation(false);
+    }
+  };
+
+  const handleDeleteLocation = async (location: Location) => {
+    if (!window.confirm(`Delete "${location.name}"? This cannot be undone.`)) return;
+
+    setDeletingLocationId(location.id);
+    setLocationActionError(null);
+    try {
+      await deleteLocation(location.id);
+      setLocations(await getLocations());
+    } catch (deleteError: unknown) {
+      setLocationActionError(
+        deleteError instanceof Error ? deleteError.message : "Failed to delete location",
+      );
+    } finally {
+      setDeletingLocationId(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-6 text-center text-gray-500" role="status">
@@ -97,6 +149,75 @@ function HomePage() {
           {error}
         </div>
       )}
+
+      <details className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+        <summary className="cursor-pointer text-lg font-semibold text-gray-800">Locations</summary>
+        <div className="mt-3">
+          {locationActionError && (
+            <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
+              {locationActionError}
+            </p>
+          )}
+          {locations.length === 0 ? (
+            <p className="text-sm text-gray-500">No locations have been created.</p>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {locations.map((location) => {
+                const hasChildren = locations.some(
+                  (candidate) => candidate.parent_id === location.id,
+                );
+                const parentName = location.parent_id
+                  ? locationsById.get(location.parent_id)?.name
+                  : undefined;
+
+                return (
+                  <li
+                    key={location.id}
+                    className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    {location.icon && (
+                      <img
+                        src={location.icon}
+                        alt=""
+                        className="h-10 w-10 shrink-0 rounded bg-gray-50 object-contain"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-gray-800">
+                        {location.name || "Unnamed location"}
+                      </p>
+                      {parentName && <p className="text-sm text-gray-500">Under {parentName}</p>}
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleEditLocation(location)}
+                        className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLocation(location)}
+                        disabled={hasChildren || deletingLocationId === location.id}
+                        title={hasChildren ? "Delete its sublocations first" : undefined}
+                        className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingLocationId === location.id ? "Deleting..." : "Delete"}
+                      </button>
+                    </div>
+                    {hasChildren && (
+                      <p className="w-full text-right text-xs text-gray-500">
+                        Delete its sublocations first.
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </details>
 
       {!error && items.length === 0 && (
         <div className="rounded-xl border border-gray-200 bg-white p-6 text-center text-gray-600">
@@ -125,6 +246,74 @@ function HomePage() {
           )}
         </div>
       )}
+
+      {editingLocation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditingLocation(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-location-title"
+            className="w-full max-w-md rounded-xl bg-white shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <form onSubmit={handleSaveLocation}>
+              <div className="border-b border-gray-200 p-4">
+                <h2 id="edit-location-title" className="text-lg font-semibold text-gray-800">
+                  Edit location
+                </h2>
+              </div>
+              <div className="space-y-4 p-4">
+                <label className="block text-sm font-medium text-gray-700">
+                  Name
+                  <input
+                    type="text"
+                    value={locationName}
+                    onChange={(event) => setLocationName(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={101}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  Icon URL
+                  <input
+                    type="url"
+                    value={locationIcon}
+                    onChange={(event) => setLocationIcon(event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </label>
+                {locationActionError && (
+                  <p className="text-sm text-red-700" role="alert">
+                    {locationActionError}
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 border-t border-gray-200 p-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingLocation(null)}
+                  disabled={isSavingLocation}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingLocation}
+                  className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50"
+                >
+                  {isSavingLocation ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -149,7 +338,7 @@ function LocationGroup({
       }`}
     >
       <summary
-        className={`${depth === 0 ? "text-lg" : "text-base"} mb-3 cursor-pointer font-semibold text-gray-800`}
+        className={`${depth === 0 ? "text-lg" : "text-base"} cursor-pointer font-semibold text-gray-800`}
       >
         {node.location.name || "Unnamed location"}
       </summary>
@@ -186,7 +375,7 @@ function ItemList({ items }: { items: Item[] }) {
         const expirationBadge = getExpirationBadge(item.expires_at);
 
         return (
-          <li key={item.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <li key={item.id} className="flex items-center gap-3 py-3 my-3 first:pt-0 last:pb-0">
             {item.icon && (
               <img
                 src={item.icon}

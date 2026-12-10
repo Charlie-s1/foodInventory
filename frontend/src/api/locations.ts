@@ -84,6 +84,10 @@ export async function deleteLocation(id: number): Promise<void> {
     method: "DELETE",
   });
   if (res.status === 400) throw new Error("Cannot delete location with items");
+  if (res.status === 409) {
+    const body = (await res.json()) as { error?: string };
+    throw new Error(body.error ?? "Cannot delete location");
+  }
   if (res.status === 404) throw new Error("Location not found");
   if (!res.ok) throw new Error(`Delete location failed: ${res.status}`);
 }
