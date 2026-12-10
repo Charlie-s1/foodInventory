@@ -1,24 +1,46 @@
-import { useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { NavBar } from "./components/navBar";
 import { ScanPage } from "./screens/scanner/ScannerScreen";
 import { PantreePage } from "./screens/Pantree";
+import type { Page } from "./components/navBar";
 
-function App() {
-  const [selectedPage, setSelectedPage] = useState<string>("Home");
+const pagePaths: Record<Page, string> = {
+  Home: "/",
+  Pantree: "/pantree",
+  Scan: "/scan",
+  Recipes: "/recipes",
+  Shopping: "/shopping",
+};
+
+function AppLayout() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const currentPath = pathname.replace(/\/+$/, "") || "/";
+  const selectedPage =
+    (Object.keys(pagePaths) as Page[]).find((page) => pagePaths[page] === currentPath) ?? "Home";
 
   return (
     <div className="flex flex-col h-dvh grow-0">
       <div className="flex-1 overflow-auto pt-safe-top pb-16">
-        {selectedPage === "Scan" ? (
-          <ScanPage />
-        ) : selectedPage === "Pantree" ? (
-          <PantreePage />
-        ) : (
-          <div />
-        )}
+        <Routes>
+          <Route path="/" element={<div />} />
+          <Route path="/pantree" element={<PantreePage />} />
+          <Route path="/scan" element={<ScanPage />} />
+          <Route path="/recipes" element={<div />} />
+          <Route path="/shopping" element={<div />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </div>
-      <NavBar fixed={true} selectedPage={selectedPage} setSelectPage={setSelectedPage} />
+      <NavBar fixed selectedPage={selectedPage} onNavigate={(page) => navigate(pagePaths[page])} />
     </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppLayout />
+    </BrowserRouter>
   );
 }
 
