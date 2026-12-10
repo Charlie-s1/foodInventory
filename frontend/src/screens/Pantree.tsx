@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getItems, type Item, getItemsByLocation } from "../api/items";
-import { createLocation, updateLocation, getLocations, type Location } from "../api/locations";
-import { VscAdd, VscLoading } from "react-icons/vsc";
+import { getLocations, type Location } from "../api/locations";
+import { VscLoading } from "react-icons/vsc";
 import { EditItem } from "../components/items";
 import { getExpirationBadge } from "../components/expirationBadge";
 
@@ -13,15 +13,6 @@ const PantreePage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Location form state
-  const [showForm, setShowForm] = useState(false);
-  const [editingLocationId, setEditingLocationId] = useState<number | null>(null);
-  const [locationForm, setLocationForm] = useState({
-    name: "",
-    parent_id: undefined as number | undefined,
-    icon: "",
-  });
 
   // Fetch items based on selected location or all items if no location selected
   useEffect(() => {
@@ -55,52 +46,6 @@ const PantreePage = () => {
       setSelectedLocationId(null);
     } else {
       setSelectedLocationId(locationId);
-    }
-  };
-
-  const handleAddLocation = () => {
-    setEditingLocationId(null);
-    setLocationForm({ name: "", parent_id: undefined, icon: "" });
-    setShowForm(true);
-  };
-
-  // const handleEditLocation = (locationId: number) => {
-  //   getLocation(locationId)
-  //     .then((loc) => {
-  //       setLocationForm({
-  //         name: loc.name || "",
-  //         parent_id: loc.parent_id ?? undefined,
-  //         icon: loc.icon || "",
-  //       });
-  //       setEditingLocationId(loc.id);
-  //       setShowForm(true);
-  //     })
-  //     .catch(console.error);
-  // };
-
-  // Need to import getLocation - will add it below
-
-  // const handleBarcodeChange = (barcode: string) => {
-  //   setSelectedBarcode(barcode);
-  // };
-
-  const handleSubmitLocation = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    try {
-      if (editingLocationId !== null) {
-        // Update existing location
-        await updateLocation(editingLocationId, locationForm as any);
-      } else {
-        // Create new location
-        await createLocation(locationForm as any);
-      }
-
-      setShowForm(false);
-      fetchLocations();
-    } catch (err: any) {
-      console.error("Error saving location:", err);
-      alert(err.message || "Failed to save location");
     }
   };
 
@@ -156,14 +101,6 @@ const PantreePage = () => {
             />
           </label>
           <div className="flex gap-2 overflow-auto pb-2">
-            <div className="flex items-center justify-between ">
-              <button
-                onClick={handleAddLocation}
-                className="flex items-center gap-2 h-full px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors"
-              >
-                <VscAdd />
-              </button>
-            </div>
             {locations.map((loc) => (
               <button
                 key={loc.id}
@@ -237,105 +174,6 @@ const PantreePage = () => {
               refreshItems={fetchItems}
               globalLocations={locations}
             />
-          )}
-
-          {/* Location Form Modal */}
-          {showForm && (
-            <div
-              onClick={() => setShowForm(false)}
-              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4"
-              >
-                <div className="p-4 border-b flex items-center justify-between">
-                  <h2 className="text-lg font-semibold">
-                    {editingLocationId ? "Edit Location" : "Add New Location"}
-                  </h2>
-                  <button
-                    onClick={() => setShowForm(false)}
-                    className="text-gray-500 hover:text-gray-700"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <form onSubmit={handleSubmitLocation} className="p-6 space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={locationForm.name}
-                      onChange={(e) => setLocationForm({ ...locationForm, name: e.target.value })}
-                      placeholder="e.g., Fridge, Pantry, Closet"
-                      required
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Parent Location (optional)
-                    </label>
-                    {locations.filter((l) => !l.parentI_id).length > 0 ? (
-                      <select
-                        value={locationForm.parent_id || ""}
-                        onChange={(e) =>
-                          setLocationForm({
-                            ...locationForm,
-                            parent_id: e.target.value ? parseInt(e.target.value) : undefined,
-                          })
-                        }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                      >
-                        <option value="">No parent (root level)</option>
-                        {locations
-                          .filter((l) => !l.parent_id)
-                          .map((loc) => (
-                            <option key={loc.id} value={loc.id}>
-                              {loc.name} ({loc.id})
-                            </option>
-                          ))}
-                      </select>
-                    ) : (
-                      <p className="text-sm text-gray-500">No root locations available</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Icon URL (optional)
-                    </label>
-                    <input
-                      type="url"
-                      value={locationForm.icon}
-                      onChange={(e) => setLocationForm({ ...locationForm, icon: e.target.value })}
-                      placeholder="https://example.com/icon.png"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
-                  </div>
-
-                  <div className="flex gap-3 pt-4">
-                    <button
-                      type="submit"
-                      className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition-colors"
-                    >
-                      {editingLocationId ? "Save Changes" : "Create Location"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowForm(false)}
-                      className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
           )}
         </div>
       )}

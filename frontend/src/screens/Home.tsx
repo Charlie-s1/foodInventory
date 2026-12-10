@@ -10,6 +10,7 @@ import {
 } from "../api/locations";
 import { getExpirationBadge } from "../components/expirationBadge";
 import { EditItem } from "../components/items";
+import { VscAdd } from "react-icons/vsc";
 
 interface LocationNode {
   location: Location;
@@ -226,24 +227,16 @@ function HomePage() {
       <details className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
         <summary className="cursor-pointer text-lg font-semibold text-gray-800">Locations</summary>
         <div className="mt-3">
-          <div className="mb-3 flex justify-center">
-            <button
-              type="button"
-              onClick={handleAddLocation}
-              className="rounded-lg  px-3 py-2 text-sm  font-medium border-2 border-purple-500"
-            >
-              Create Location
-            </button>
-          </div>
           {locationActionError && (
             <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
               {locationActionError}
             </p>
           )}
+
           {locations.length === 0 ? (
             <p className="text-sm text-gray-500">No locations have been created.</p>
           ) : (
-            <ul className="divide-y divide-gray-100">
+            <ul className="">
               {locations.map((location) => {
                 const hasChildren = locations.some(
                   (candidate) => candidate.parent_id === location.id,
@@ -296,6 +289,15 @@ function HomePage() {
                   </li>
                 );
               })}
+              <div className="mb-3 flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleAddLocation}
+                  className="rounded-lg  px-3 py-2 text-sm  font-medium"
+                >
+                  <VscAdd />
+                </button>
+              </div>
             </ul>
           )}
         </div>
