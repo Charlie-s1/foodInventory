@@ -21,7 +21,7 @@ const NavBar = ({
 
   return (
     <div
-      className={`px-4 bg-white/60 backdrop-blur-sm rounded-t-xl ${fixed ? "absolute bottom-0 left-0 right-0 " : ""}`}
+      className={`px-4 bg-white/60 backdrop-blur-sm rounded-t-xl ${fixed ? "fixed bottom-0 left-0 right-0 " : ""}`}
     >
       <div className="flex justify-around text-2xl">
         {items.map((item, index) => (
