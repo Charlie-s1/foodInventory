@@ -223,7 +223,7 @@ function HomePage() {
         <h1 className="text-2xl font-bold text-gray-900">My Pantry</h1>
       </header>
 
-      <details open className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+      <details className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
         <summary className="cursor-pointer text-lg font-semibold text-gray-800">Locations</summary>
         <div className="mt-3">
           <div className="mb-3 flex justify-center">
