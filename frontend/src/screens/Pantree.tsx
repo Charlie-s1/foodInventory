@@ -10,6 +10,7 @@ const PantreePage = () => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,6 +117,15 @@ const PantreePage = () => {
     fetchLocations();
   }, []);
 
+  const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
+  const filteredItems = items.filter((item) =>
+    [item.name, item.brand, item.category, item.barcode, item.unit]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase()
+      .includes(normalizedSearchQuery),
+  );
+
   if (isLoading)
     return (
       <div className="absolute inset-0 flex items-center justify-center z-20">
@@ -135,6 +145,16 @@ const PantreePage = () => {
       {/* Location Filter */}
       {!isLoading && (
         <div className="">
+          <label className="mb-3 block">
+            <span className="sr-only">Search pantry items</span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search pantry items..."
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-gray-800 shadow-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100"
+            />
+          </label>
           <div className="flex gap-2 overflow-auto pb-2">
             <div className="flex items-center justify-between ">
               <button
@@ -170,12 +190,24 @@ const PantreePage = () => {
           {/* Items List */}
           {!isLoading && !error && (
             <div className="space-y-4">
-              {items.length === 0 ? (
+              {filteredItems.length === 0 ? (
                 <div className="border rounded-xl p-6 text-center">
                   <p className="text-gray-700 font-medium mb-2">
-                    {selectedLocationId ? "No items in this location" : "No Items Found"}
+                    {items.length === 0
+                      ? selectedLocationId
+                        ? "No items in this location"
+                        : "No Items Found"
+                      : `No items match "${searchQuery.trim()}"`}
                   </p>
-                  {selectedLocationId && (
+                  {items.length > 0 && (
+                    <button
+                      onClick={() => setSearchQuery("")}
+                      className="text-blue-600 hover:underline text-sm mt-2"
+                    >
+                      Clear search
+                    </button>
+                  )}
+                  {selectedLocationId && items.length === 0 && (
                     <button
                       onClick={() => handleLocationSelect(null)}
                       className="text-blue-600 hover:underline text-sm mt-2"
@@ -185,7 +217,7 @@ const PantreePage = () => {
                   )}
                 </div>
               ) : (
-                items.map((item) => (
+                filteredItems.map((item) => (
                   <ItemCard
                     key={item.id}
                     item={item}

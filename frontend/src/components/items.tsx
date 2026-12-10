@@ -10,11 +10,13 @@ const EditItem = ({
 }: {
   selectedItem: Item | null;
   setSelectedItem: (item: Item | null) => void;
-  refreshItems: () => void;
+  refreshItems: () => Promise<void>;
   globalLocations: Location[];
 }) => {
   const [itemDetails, setItemDetails] = useState<Item | null>(null);
   const [locations, setLocations] = useState<Location[]>(globalLocations || []);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setLocations(globalLocations || []);
@@ -23,19 +25,57 @@ const EditItem = ({
   useEffect(() => {
     selectedItem && setItemDetails(selectedItem);
   }, [selectedItem]);
+
+  const handleSave = async () => {
+    if (!itemDetails) return;
+
+    setIsSaving(true);
+    setError(null);
+    try {
+      await updateItem(itemDetails.id, itemDetails);
+      await refreshItems();
+      setSelectedItem(null);
+    } catch (saveError: unknown) {
+      setError(saveError instanceof Error ? saveError.message : "Failed to update item");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!itemDetails || !window.confirm(`Delete "${itemDetails.name || "this item"}"?`)) return;
+
+    setIsSaving(true);
+    setError(null);
+    try {
+      await deleteItem(itemDetails.id);
+      await refreshItems();
+      setSelectedItem(null);
+    } catch (deleteError: unknown) {
+      setError(deleteError instanceof Error ? deleteError.message : "Failed to delete item");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <>
       {itemDetails && (
         <div
-          className="h-full w-screen absolute top-0 left-0 flex items-center justify-center bg-black/60"
-          onClick={() => setSelectedItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => !isSaving && setSelectedItem(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-item-title"
             onClick={(e) => e.stopPropagation()}
             className="rounded-2xl max-w-md w-full overflow-hidden bg-white border border-gray-200 md:shadow-lg h-[calc(100vh-80px)] overflow-y-auto"
           >
             <div className="p-6 border-t border-gray-200">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Add to Inventory</h3>
+              <h3 id="edit-item-title" className="text-lg font-semibold text-gray-800 mb-4">
+                Edit item
+              </h3>
 
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -112,34 +152,26 @@ const EditItem = ({
                 </div>
               </div>
 
-              <div className="flex space-x-3 mt-6">
-                {/* <button
-                  className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-gray-500"
-                  onClick={() => {
-                    setSelectedItem(null);
-                  }}
-                >
-                  Cancel
-                </button> */}
+              {error && (
+                <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 border-t border-gray-200 p-4">
                 <button
-                  className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-500 flex items-center justify-center space-x-2"
-                  onClick={() => {
-                    itemDetails && deleteItem(itemDetails.id);
-                    setSelectedItem(null);
-                    refreshItems();
-                  }}
+                  type="button"
+                  className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={handleDelete}
                 >
-                  <span>Delete</span>
+                  Delete
                 </button>
                 <button
-                  className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-green-500 flex items-center justify-center space-x-2"
-                  onClick={() => {
-                    itemDetails && updateItem(itemDetails.id, itemDetails);
-                    setSelectedItem(null);
-                    refreshItems();
-                  }}
+                  type="submit"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50"
                 >
-                  <span>Save</span>
+                  <span>{isSaving ? "Saving..." : "Save"}</span>
                 </button>
               </div>
             </div>

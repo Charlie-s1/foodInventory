@@ -1,7 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { getItems, type Item } from "../api/items";
-import { deleteLocation, getLocations, type Location, updateLocation } from "../api/locations";
+import {
+  createLocation,
+  deleteLocation,
+  getLocations,
+  moveLocation,
+  type Location,
+  updateLocation,
+} from "../api/locations";
 import { getExpirationBadge } from "../components/expirationBadge";
+import { EditItem } from "../components/items";
 
 interface LocationNode {
   location: Location;
@@ -29,14 +37,50 @@ function buildLocationTree(locations: Location[]): LocationNode[] {
   return roots;
 }
 
+function getDescendantLocationIds(locationId: number, locations: Location[]): Set<number> {
+  const descendants = new Set([locationId]);
+  const pending = [locationId];
+
+  for (let index = 0; index < pending.length; index += 1) {
+    const parentId = pending[index];
+    for (const location of locations) {
+      if (location.parent_id === parentId && !descendants.has(location.id)) {
+        descendants.add(location.id);
+        pending.push(location.id);
+      }
+    }
+  }
+
+  return descendants;
+}
+
+function getLocationPath(location: Location, locationsById: Map<number, Location>): string {
+  const path = [location.name || "Unnamed location"];
+  const visited = new Set([location.id]);
+  let parentId = location.parent_id;
+
+  while (parentId !== undefined && parentId !== null) {
+    const parent = locationsById.get(parentId);
+    if (!parent || visited.has(parent.id)) break;
+    path.unshift(parent.name || "Unnamed location");
+    visited.add(parent.id);
+    parentId = parent.parent_id;
+  }
+
+  return path.join(" / ");
+}
+
 function HomePage() {
   const [items, setItems] = useState<Item[]>([]);
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+  const [locationDialogMode, setLocationDialogMode] = useState<"create" | "edit" | null>(null);
   const [locationName, setLocationName] = useState("");
   const [locationIcon, setLocationIcon] = useState("");
+  const [locationParentId, setLocationParentId] = useState<number | null>(null);
   const [locationActionError, setLocationActionError] = useState<string | null>(null);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [deletingLocationId, setDeletingLocationId] = useState<number | null>(null);
@@ -67,6 +111,9 @@ function HomePage() {
 
   const locationTree = buildLocationTree(locations);
   const locationsById = new Map(locations.map((location) => [location.id, location]));
+  const unavailableParentIds = editingLocation
+    ? getDescendantLocationIds(editingLocation.id, locations)
+    : new Set<number>();
   const itemsByLocation = new Map<number, Item[]>();
   const unassignedItems: Item[] = [];
 
@@ -84,29 +131,56 @@ function HomePage() {
   const hasItems = (node: LocationNode): boolean =>
     (itemsByLocation.get(node.location.id)?.length ?? 0) > 0 || node.children.some(hasItems);
 
+  const refreshItems = async () => {
+    setItems(await getItems());
+  };
+
   const handleEditLocation = (location: Location) => {
     setLocationActionError(null);
+    setLocationDialogMode("edit");
     setEditingLocation(location);
     setLocationName(location.name);
     setLocationIcon(location.icon ?? "");
+    setLocationParentId(location.parent_id ?? null);
+  };
+
+  const handleAddLocation = () => {
+    setLocationActionError(null);
+    setLocationDialogMode("create");
+    setEditingLocation(null);
+    setLocationName("");
+    setLocationIcon("");
+    setLocationParentId(null);
   };
 
   const handleSaveLocation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editingLocation) return;
+    if (!locationDialogMode || (locationDialogMode === "edit" && !editingLocation)) return;
 
     setIsSavingLocation(true);
     setLocationActionError(null);
     try {
-      await updateLocation(editingLocation.id, {
-        name: locationName.trim(),
-        icon: locationIcon.trim(),
-      });
+      if (locationDialogMode === "create") {
+        await createLocation({
+          name: locationName.trim(),
+          icon: locationIcon.trim(),
+          parent_id: locationParentId,
+        });
+      } else if (editingLocation) {
+        if ((editingLocation.parent_id ?? null) !== locationParentId) {
+          await moveLocation(editingLocation.id, locationParentId);
+        }
+        await updateLocation(editingLocation.id, {
+          name: locationName.trim(),
+          icon: locationIcon.trim(),
+        });
+      }
       setLocations(await getLocations());
       setEditingLocation(null);
+      setLocationDialogMode(null);
     } catch (saveError: unknown) {
       setLocationActionError(
-        saveError instanceof Error ? saveError.message : "Failed to update location",
+        saveError instanceof Error ? saveError.message : `Failed to ${locationDialogMode} location`,
       );
     } finally {
       setIsSavingLocation(false);
@@ -140,19 +214,27 @@ function HomePage() {
 
   return (
     <main className="p-4 pb-8 max-w-3xl mx-auto">
+      {error && (
+        <div className=" rounded-lg border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
+          {error}
+        </div>
+      )}
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">My Pantry</h1>
       </header>
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
-          {error}
-        </div>
-      )}
-
-      <details className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+      <details open className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
         <summary className="cursor-pointer text-lg font-semibold text-gray-800">Locations</summary>
         <div className="mt-3">
+          <div className="mb-3 flex justify-center">
+            <button
+              type="button"
+              onClick={handleAddLocation}
+              className="rounded-lg  px-3 py-2 text-sm  font-medium border-2 border-purple-500"
+            >
+              Create Location
+            </button>
+          </div>
           {locationActionError && (
             <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
               {locationActionError}
@@ -186,7 +268,7 @@ function HomePage() {
                       <p className="font-medium text-gray-800">
                         {location.name || "Unnamed location"}
                       </p>
-                      {parentName && <p className="text-sm text-gray-500">Under {parentName}</p>}
+                      {parentName && <p className="text-sm text-gray-500">Inside {parentName}</p>}
                     </div>
                     <div className="flex shrink-0 gap-2">
                       <button
@@ -233,6 +315,7 @@ function HomePage() {
               node={node}
               itemsByLocation={itemsByLocation}
               depth={0}
+              onEditItem={setSelectedItem}
             />
           ))}
 
@@ -241,16 +324,27 @@ function HomePage() {
               <summary className="mb-3 cursor-pointer text-lg font-semibold text-gray-800">
                 No location
               </summary>
-              <ItemList items={unassignedItems} />
+              <ItemList items={unassignedItems} onEditItem={setSelectedItem} />
             </details>
           )}
         </div>
       )}
 
-      {editingLocation && (
+      {selectedItem && (
+        <EditItem
+          selectedItem={selectedItem}
+          setSelectedItem={setSelectedItem}
+          refreshItems={refreshItems}
+          globalLocations={locations}
+        />
+      )}
+
+      {locationDialogMode && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setEditingLocation(null)}
+          onClick={() => {
+            if (!isSavingLocation) setLocationDialogMode(null);
+          }}
         >
           <div
             role="dialog"
@@ -262,7 +356,7 @@ function HomePage() {
             <form onSubmit={handleSaveLocation}>
               <div className="border-b border-gray-200 p-4">
                 <h2 id="edit-location-title" className="text-lg font-semibold text-gray-800">
-                  Edit location
+                  {locationDialogMode === "create" ? "Create location" : "Edit location"}
                 </h2>
               </div>
               <div className="space-y-4 p-4">
@@ -277,6 +371,25 @@ function HomePage() {
                     maxLength={101}
                     className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  Parent location
+                  <select
+                    value={locationParentId ?? ""}
+                    onChange={(event) =>
+                      setLocationParentId(event.target.value ? Number(event.target.value) : null)
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  >
+                    <option value="">No parent (top level)</option>
+                    {locations
+                      .filter((location) => !unavailableParentIds.has(location.id))
+                      .map((location) => (
+                        <option key={location.id} value={location.id}>
+                          {getLocationPath(location, locationsById)}
+                        </option>
+                      ))}
+                  </select>
                 </label>
                 <label className="block text-sm font-medium text-gray-700">
                   Icon URL
@@ -296,7 +409,7 @@ function HomePage() {
               <div className="flex justify-end gap-2 border-t border-gray-200 p-4">
                 <button
                   type="button"
-                  onClick={() => setEditingLocation(null)}
+                  onClick={() => setLocationDialogMode(null)}
                   disabled={isSavingLocation}
                   className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 disabled:opacity-50"
                 >
@@ -307,7 +420,13 @@ function HomePage() {
                   disabled={isSavingLocation}
                   className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50"
                 >
-                  {isSavingLocation ? "Saving..." : "Save"}
+                  {isSavingLocation
+                    ? locationDialogMode === "create"
+                      ? "Creating..."
+                      : "Saving..."
+                    : locationDialogMode === "create"
+                      ? "Create"
+                      : "Save"}
                 </button>
               </div>
             </form>
@@ -322,10 +441,12 @@ function LocationGroup({
   node,
   itemsByLocation,
   depth,
+  onEditItem,
 }: {
   node: LocationNode;
   itemsByLocation: Map<number, Item[]>;
   depth: number;
+  onEditItem: (item: Item) => void;
 }) {
   const items = itemsByLocation.get(node.location.id) ?? [];
   const childrenWithItems = node.children.filter((child) => hasItemsInTree(child, itemsByLocation));
@@ -343,7 +464,7 @@ function LocationGroup({
         {node.location.name || "Unnamed location"}
       </summary>
       <div>
-        {items.length > 0 && <ItemList items={items} />}
+        {items.length > 0 && <ItemList items={items} onEditItem={onEditItem} />}
         {childrenWithItems.length > 0 && (
           <div className={`${items.length > 0 ? "mt-4" : ""} space-y-3`}>
             {childrenWithItems.map((child) => (
@@ -352,6 +473,7 @@ function LocationGroup({
                 node={child}
                 itemsByLocation={itemsByLocation}
                 depth={depth + 1}
+                onEditItem={onEditItem}
               />
             ))}
           </div>
@@ -368,14 +490,18 @@ function hasItemsInTree(node: LocationNode, itemsByLocation: Map<number, Item[]>
   );
 }
 
-function ItemList({ items }: { items: Item[] }) {
+function ItemList({ items, onEditItem }: { items: Item[]; onEditItem: (item: Item) => void }) {
   return (
     <ul className="divide-y divide-gray-100">
       {items.map((item) => {
         const expirationBadge = getExpirationBadge(item.expires_at);
 
         return (
-          <li key={item.id} className="flex items-center gap-3 py-3 my-3 first:pt-0 last:pb-0">
+          <li
+            onClick={() => onEditItem(item)}
+            key={item.id}
+            className="flex items-center gap-3 py-3 my-3 first:pt-0 last:pb-0"
+          >
             {item.icon && (
               <img
                 src={item.icon}
