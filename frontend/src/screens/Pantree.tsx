@@ -3,6 +3,7 @@ import { getItems, type Item, getItemsByLocation } from "../api/items";
 import { createLocation, updateLocation, getLocations, type Location } from "../api/locations";
 import { VscAdd, VscLoading } from "react-icons/vsc";
 import { EditItem } from "../components/items";
+import { getExpirationBadge } from "../components/expirationBadge";
 
 const PantreePage = () => {
   const [items, setItems] = useState<Item[]>([]);
@@ -318,58 +319,12 @@ interface ItemCardProps {
 }
 
 const ItemCard = ({ item, setSelectedItem, globalLocations }: ItemCardProps) => {
-  const formatDate = (timestamp: number | string) => {
-    if (!timestamp) return "";
-
-    // Convert to number if string
-    const ts = typeof timestamp === "string" ? new Date(timestamp).getTime() : timestamp;
-    const now = Date.now();
-    const diffMs = ts - now;
-    const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
-    // Handle expired items
-    if (diffDays < 0) {
-      return `${Math.abs(diffDays)} day${Math.abs(diffDays) !== 1 ? "s" : ""} ago`;
-    }
-
-    // Handle future dates with relative time
-    if (diffDays === 0) return "Today";
-    if (diffDays === 1) return "Tomorrow";
-    if (diffDays === 7) return "In one week";
-    if (diffDays < 7) return `In ${diffDays} day${diffDays !== 1 ? "s" : ""}`;
-
-    // Show date for further dates
-    const date = new Date(ts);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Include year if different from current year
-    return date.toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-      year: date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
-    });
-  };
-
-  // Get badge color based on days until expiration
-  const getBadgeColor = (diffDays: number): string => {
-    if (diffDays < 0) return "bg-black text-white"; // Expired
-    if (diffDays === 0) return "bg-red-100 text-red-800"; // Today
-    if (diffDays === 1) return "bg-orange-100 text-orange-800"; // Tomorrow
-    if (diffDays <= 7) return "bg-yellow-100 text-yellow-800"; // Within a week
-    if (diffDays <= 30) return "bg-blue-100 text-blue-800"; // Within a month
-    return "bg-green-100 text-green-800"; // Far away
-  };
   const getLocationName = (locationId: number | undefined): string => {
     const location = globalLocations.find((loc: Location) => loc.id === locationId);
     return location ? location.name : "unknown location";
   };
 
-  const badgeColor = item.expires_at
-    ? getBadgeColor(
-        Math.ceil((new Date(item.expires_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
-      )
-    : "bg-gray-100 text-gray-500";
+  const expirationBadge = getExpirationBadge(item.expires_at);
 
   return (
     <div
@@ -412,9 +367,9 @@ const ItemCard = ({ item, setSelectedItem, globalLocations }: ItemCardProps) => 
           </div>
 
           <span
-            className={`text-xs px-2 py-1 rounded-tl-xl absolute -right-4 -bottom-6 ${badgeColor}`}
+            className={`text-xs px-2 py-1 rounded-tl-xl absolute -right-4 -bottom-6 ${expirationBadge.className}`}
           >
-            {item.expires_at ? `Exp: ${formatDate(+item.expires_at)}` : "No expiry"}
+            {expirationBadge.text}
           </span>
         </div>
       </div>

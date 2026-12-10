@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { NavBar } from "./components/navBar";
+import { HomePage } from "./screens/Home";
 import { ScanPage } from "./screens/scanner/ScannerScreen";
 import { PantreePage } from "./screens/Pantree";
 import type { Page } from "./components/navBar";
@@ -23,7 +24,7 @@ function AppLayout() {
     <div className="flex flex-col h-dvh grow-0">
       <div className="flex-1 overflow-auto pt-safe-top pb-16">
         <Routes>
-          <Route path="/" element={<div />} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/pantree" element={<PantreePage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/recipes" element={<div />} />
