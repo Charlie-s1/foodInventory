@@ -289,17 +289,17 @@ function HomePage() {
                   </li>
                 );
               })}
-              <div className="mb-3 flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleAddLocation}
-                  className="rounded-lg  px-3 py-2 text-sm  font-medium"
-                >
-                  <VscAdd />
-                </button>
-              </div>
             </ul>
           )}
+          <div className="m-3 flex justify-center">
+            <button
+              type="button"
+              onClick={handleAddLocation}
+              className="rounded-lg  px-3 py-2 border-2 text-sm  font-medium"
+            >
+              Create Location
+            </button>
+          </div>
         </div>
       </details>
 
